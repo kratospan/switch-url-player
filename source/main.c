@@ -19,10 +19,6 @@
  */
 
 #include <switch.h>
-#include <switch/gfx.h>
-#include <switch/hid.h>
-#include <switch/applets/swkbd.h>
-#include <switch/services/audout.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -125,14 +121,19 @@ static void audio_play(uint8_t *pcm, int bytes) {
     audoutWaitPlayFinish(&released, &released_count, UINT64_MAX);
 }
 
-/* ---------------- 播放核心 ---------------- */
-static void draw_black(void) {
-    u32 w, h;
-    u32 *fb = gfxGetFramebuffer(&w, &h);
-    memset(fb, 0, (size_t)w * h * 4);
-    gfxFlushBuffers();
-    gfxSwapBuffers();
-    gfxWaitForVsync();
+/* ---------------- 播放核心 ----------------
+ * 新版 libnx 已移除旧的 gfxInitDefault/gfxGetFramebuffer，
+ * 改用 NWindow + Framebuffer 软件渲染。菜单仍用 console，
+ * 播放视频时退出 console，独占默认窗口创建 Framebuffer。
+ */
+#define VID_W 1280
+#define VID_H 720
+
+static void draw_black(Framebuffer *fb) {
+    u32 stride;
+    u8 *buf = (u8 *)framebufferBegin(fb, &stride);
+    if (buf) memset(buf, 0, (size_t)stride * VID_H);
+    framebufferEnd(fb);
 }
 
 static bool play_video(const char *url) {
@@ -147,17 +148,31 @@ static bool play_video(const char *url) {
     bool ok = false;
 
     printf("Connecting:\n%s\n", url);
-    gfxFlushBuffers(); gfxSwapBuffers();
 
     avformat_network_init();
 
+    /* 退出 console，独占默认窗口创建软件 framebuffer */
+    consoleExit(NULL);
+    NWindow *win = nwindowGetDefault();
+    Framebuffer fb;
+    if (R_FAILED(framebufferCreate(&fb, win, VID_W, VID_H, PIXEL_FORMAT_RGBA_8888, 2))) {
+        printf("ERROR: cannot create framebuffer\n");
+        consoleInit(NULL);
+        return false;
+    }
+    framebufferMakeLinear(&fb);
+
     if (avformat_open_input(&fmt, url, NULL, NULL) < 0) {
         printf("ERROR: cannot open URL\n");
+        framebufferClose(&fb);
+        consoleInit(NULL);
         return false;
     }
     if (avformat_find_stream_info(fmt, NULL) < 0) {
         printf("ERROR: cannot read stream info\n");
         avformat_close_input(&fmt);
+        framebufferClose(&fb);
+        consoleInit(NULL);
         return false;
     }
 
@@ -166,6 +181,8 @@ static bool play_video(const char *url) {
     if (vi < 0 && ai < 0) {
         printf("ERROR: no video/audio stream\n");
         avformat_close_input(&fmt);
+        framebufferClose(&fb);
+        consoleInit(NULL);
         return false;
     }
 
@@ -231,13 +248,16 @@ static bool play_video(const char *url) {
                     sws_scale(sws, (const uint8_t *const *)vframe->data,
                               vframe->linesize, 0, vctx->height,
                               rgb_data, rgb_ls);
-                    u32 w, h;
-                    u32 *fb = gfxGetFramebuffer(&w, &h);
-                    for (unsigned y = 0; y < 720 && y < h; y++) {
-                        memcpy(fb + (size_t)y * w,
-                               rgb_data[0] + (size_t)y * rgb_ls[0], 1280 * 4);
+                    u32 stride;
+                    u8 *out = (u8 *)framebufferBegin(&fb, &stride);
+                    if (out) {
+                        u32 lines = (rgb_ls[0] < (int)stride) ? VID_H : 0;
+                        for (unsigned y = 0; y < lines; y++) {
+                            memcpy(out + (size_t)y * stride,
+                                   rgb_data[0] + (size_t)y * rgb_ls[0], VID_W * 4);
+                        }
                     }
-                    gfxFlushBuffers(); gfxSwapBuffers(); gfxWaitForVsync();
+                    framebufferEnd(&fb);
 
                     double pts = 0.0;
                     if (vframe->best_effort_timestamp != AV_NOPTS_VALUE)
@@ -275,13 +295,14 @@ static bool play_video(const char *url) {
     if (actx) avcodec_free_context(&actx);
     avformat_close_input(&fmt);
     audio_exit();
-    draw_black();
+    draw_black(&fb);
+    framebufferClose(&fb);
+    consoleInit(NULL);   /* 恢复菜单 console */
     return ok;
 }
 
 /* ---------------- 菜单 ---------------- */
 int main(int argc, char **argv) {
-    gfxInitDefault();
     consoleInit(NULL);
     load_config();
 
@@ -297,16 +318,14 @@ int main(int argc, char **argv) {
         printf("Y  Reset prefix to default\n");
         printf("+  Exit\n\n");
         printf("Config: %s\n", CFG_FILE);
-        gfxFlushBuffers(); gfxSwapBuffers(); gfxWaitForVsync();
+        consoleUpdate(NULL);
 
         if (kDown & KEY_A) {
             char suffix[SUFFIX_LEN];
             if (kb_input("Input file name (e.g. movie01.mp4)", "", suffix, sizeof(suffix))) {
                 char url[URL_LEN];
                 build_url(suffix, url, sizeof(url));
-                consoleExit(NULL);
-                play_video(url);
-                consoleInit(NULL);
+                play_video(url);   /* 内部会退出/恢复 console */
             }
         } else if (kDown & KEY_X) {
             char np[PREFIX_LEN];
@@ -325,6 +344,5 @@ int main(int argc, char **argv) {
     }
 
     consoleExit(NULL);
-    gfxExit();
     return 0;
 }
