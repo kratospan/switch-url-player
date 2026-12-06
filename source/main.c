@@ -19,6 +19,10 @@
  */
 
 #include <switch.h>
+#include <switch/gfx.h>
+#include <switch/hid.h>
+#include <switch/applets/swkbd.h>
+#include <switch/services/audout.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -116,8 +120,9 @@ static void audio_play(uint8_t *pcm, int bytes) {
     ab.buffer = (u32 *)pcm;
     ab.buffer_size = bytes;
     AudioOutBuffer *released = NULL;
+    u32 released_count = 0;
     if (R_FAILED(audoutPlayBuffer(&ab, &released))) return;
-    audoutWaitPlayFinish(&released, &ab, UINT64_MAX);
+    audoutWaitPlayFinish(&released, &released_count, UINT64_MAX);
 }
 
 /* ---------------- 播放核心 ---------------- */
@@ -133,7 +138,7 @@ static void draw_black(void) {
 static bool play_video(const char *url) {
     AVFormatContext *fmt = NULL;
     AVCodecContext *vctx = NULL, *actx = NULL;
-    SwsContext *sws = NULL;
+    struct SwsContext *sws = NULL;
     SwrContext *swr = NULL;
     AVFrame *vframe = NULL, *aframe = NULL;
     AVPacket *pkt = NULL;
@@ -208,7 +213,7 @@ static bool play_video(const char *url) {
     ok = true;
 
     while (appletMainLoop()) {
-        scanInput();
+        hidScanInput();
         u64 kDown = hidKeysDown(CONTROLLER_P1_AUTO);
         if (kDown & KEY_PLUS) break;              /* 停止 */
         if (kDown & KEY_A) paused = !paused;
@@ -281,7 +286,7 @@ int main(int argc, char **argv) {
     load_config();
 
     while (appletMainLoop()) {
-        scanInput();
+        hidScanInput();
         u64 kDown = hidKeysDown(CONTROLLER_P1_AUTO);
 
         consoleClear();

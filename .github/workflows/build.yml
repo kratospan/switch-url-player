@@ -23,6 +23,23 @@ jobs:
             switch-libass switch-libfribidi \
             switch-freetype switch-dav1d || true
 
+      - name: Dump libnx header signatures (for debugging)
+        continue-on-error: true
+        run: |
+          {
+            echo "===== switch.h includes ====="
+            grep '#include' /opt/devkitpro/libnx/include/switch.h 2>/dev/null
+            echo "===== gfx API locations ====="
+            grep -rn 'gfxInitDefault\|gfxGetFramebuffer\|gfxFlushBuffers\|gfxSwapBuffers\|gfxWaitForVsync\|gfxExit' /opt/devkitpro/libnx/include/ 2>/dev/null | head -50
+            echo "===== hid API ====="
+            grep -rn 'hidScanInput\|hidKeysDown\|CONTROLLER_P1_AUTO\|define KEY_A\|define KEY_PLUS' /opt/devkitpro/libnx/include/switch/ 2>/dev/null | head -30
+            echo "===== audout ====="
+            grep -n 'audoutWaitPlayFinish\|audoutPlayBuffer\|audoutInitialize\|audoutStartAudioOut' /opt/devkitpro/libnx/include/switch/services/audout.h 2>/dev/null
+            echo "===== swkbd ====="
+            grep -n 'swkbdCreate\|swkbdConfigMakePresetDefault\|swkbdConfigSetGuideText\|swkbdConfigSetInitialText\|swkbdShow\|swkbdClose' /opt/devkitpro/libnx/include/switch/applets/swkbd.h 2>/dev/null
+          } > headers.txt 2>&1
+          cat headers.txt
+
       - name: Build
         id: build
         continue-on-error: true
@@ -36,7 +53,7 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git config user.name CI
           git config user.email ci@example.com
-          git add -f build.log
+          git add -f build.log headers.txt
           git commit -m "build log run ${{ github.run_id }}" || echo "no changes"
           git remote set-url origin https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git
           git push -f origin HEAD:ci-logs
