@@ -55,10 +55,17 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git config user.name CI
           git config user.email ci@example.com
-          git add -f build.log headers.txt 2>/dev/null || true
-          [ -f urlplayer.nro ] && git add -f urlplayer.nro
-          git commit -m "ci output run ${{ github.run_id }}" || echo "no changes"
           git remote set-url origin https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git
+          {
+            echo "====HEADERS===="
+            cat headers.txt 2>/dev/null || echo "NO HEADERS FILE"
+            echo "====BUILDLOG===="
+            cat build.log 2>/dev/null || echo "NO BUILD LOG FILE"
+            echo "====LS===="
+            ls -la
+          } > ciout.txt
+          git add -A -f
+          git commit -m "ci run ${{ github.run_id }} OUT-START $(cat ciout.txt | tail -c 50000) OUT-END" || echo "no changes"
           git push -f origin HEAD:ci-logs
 
       - name: Fail if build failed
