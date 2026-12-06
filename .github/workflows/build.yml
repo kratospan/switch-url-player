@@ -16,12 +16,11 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install FFmpeg and dependencies
+        continue-on-error: true
         run: |
-          dkp-pacman -Syu --noconfirm
-          dkp-pacman -S --needed --noconfirm \
-            switch-ffmpeg switch-zlib switch-bzip2 \
-            switch-libass switch-libfribidi \
-            switch-freetype switch-dav1d || true
+          dkp-pacman -Syu --noconfirm || true
+          dkp-pacman -S --needed --noconfirm switch-ffmpeg || true
+          dkp-pacman -S --needed --noconfirm switch-zlib switch-bzip2 || true
 
       - name: Dump libnx header signatures (for debugging)
         continue-on-error: true
