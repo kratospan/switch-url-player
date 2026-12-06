@@ -1,50 +1,145 @@
-# Switch URL Player - devkitPro Makefile
-# FFmpeg 7.1 static libs from switch-ffmpeg
+#---------------------------------------------------------------------------------
+.SUFFIXES:
+#---------------------------------------------------------------------------------
 
-export DEVKITPRO ?= /opt/devkitpro
-export DEVKITA64 ?= $(DEVKITPRO)/devkitA64
-export PATH := $(DEVKITA64)/bin:$(DEVKITPRO)/tools/bin:$(PATH)
+ifeq ($(strip $(DEVKITPRO)),)
+$(error "Please set DEVKITPRO in your environment. export DEVKITPRO=<path to>/devkitpro")
+endif
 
-LIBNX    := $(DEVKITPRO)/libnx
-PORTLIBS := $(DEVKITPRO)/portlibs/switch
+TOPDIR ?= $(CURDIR)
+include $(DEVKITPRO)/libnx/switch_rules
 
-TARGET   := urlplayer
-SOURCES  := source/main.c
-OBJS     := $(SOURCES:.c=.o)
+#---------------------------------------------------------------------------------
+TARGET		:=	urlplayer
+BUILD		:=	build
+SOURCES		:=	source
+DATA		:=	data
+INCLUDES	:=	include
+APP_TITLE	:=	URL Player
+APP_AUTHOR	:=	kratospan
+APP_VERSION	:=	1.0.0
+#---------------------------------------------------------------------------------
 
-# ---- 编译参数 ----
-ARCH     := -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
-CFLAGS   := -g -Wall -O2 -ffast-math $(ARCH) \
-            -I$(PORTLIBS)/include -I$(LIBNX)/include \
-            -D__SWITCH__ -D_GNU_SOURCE
-CXXFLAGS := $(CFLAGS) -fno-exceptions -fno-rtti
-ASFLAGS  := $(ARCH)
-LDFLAGS  := -fPIE -pie -L$(PORTLIBS)/lib -L$(LIBNX)/lib
+#---------------------------------------------------------------------------------
+# options for code generation
+#---------------------------------------------------------------------------------
+ARCH	:=	-march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
 
-# ---- 链接库 ----
-# ffmpeg 静态库之间互相依赖，顺序很重要；后面跟系统依赖库
-LIBS := -lavformat -lavcodec -lswscale -lswresample -lavutil \
-        -lz -lbz2 -lmbedtls -lmbedcrypto -lmbedx509 \
-        -lass -lfreetype -lfribidi -ldav1d \
-        -lnx -lm
+CFLAGS	:=	-g -Wall -O2 -ffunction-sections $(ARCH) $(DEFINES)
+CFLAGS	+=	$(INCLUDE) -D__SWITCH__ -D_GNU_SOURCE
 
-# ---- 规则 ----
-all: $(TARGET).nro
+CXXFLAGS	:= $(CFLAGS) -fno-rtti -fno-exceptions
 
-%.o: %.c
-	aarch64-none-elf-gcc $(CFLAGS) -c $< -o $@
+ASFLAGS	:=	-g $(ARCH)
+LDFLAGS	=	-specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
 
-$(TARGET).elf: $(OBJS)
-	aarch64-none-elf-g++ $(LDFLAGS) $(OBJS) $(LIBS) -o $@
+# ffmpeg 静态库顺序：依赖者在前；最后接 -lnx
+LIBS	:=	-lavformat -lavcodec -lswscale -lswresample -lavutil \
+		-lz -lbz2 -lmbedtls -lmbedcrypto -lmbedx509 \
+		-lass -lfreetype -lfribidi -ldav1d \
+		-lnx
 
-$(TARGET).nro: $(TARGET).elf
-	elf2nro $< $@ --icon=icon.jpg
+#---------------------------------------------------------------------------------
+# list of directories containing libraries, this must be the top level containing
+# include and lib
+#---------------------------------------------------------------------------------
+LIBDIRS	:= $(PORTLIBS) $(LIBNX)
 
-# 没有图标也能编译的后备规则
-$(TARGET)-noicon.nro: $(TARGET).elf
-	elf2nro $< $@
+#---------------------------------------------------------------------------------
+# no real need to edit anything past this point unless you need to add additional
+# rules for different file extensions
+#---------------------------------------------------------------------------------
+ifneq ($(BUILD),$(notdir $(CURDIR)))
+#---------------------------------------------------------------------------------
 
+export OUTPUT	:=	$(CURDIR)/$(TARGET)
+export TOPDIR	:=	$(CURDIR)
+
+export VPATH	:=	$(foreach dir,$(SOURCES),$(CURDIR)/$(dir)) \
+			$(foreach dir,$(DATA),$(CURDIR)/$(dir))
+
+export DEPSDIR	:=	$(CURDIR)/$(BUILD)
+
+CFILES		:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.c)))
+CPPFILES	:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.cpp)))
+SFILES		:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.s)))
+BINFILES	:=	$(foreach dir,$(DATA),$(notdir $(wildcard $(dir)/*.*)))
+
+#---------------------------------------------------------------------------------
+# use CXX for linking C++ projects, CC for standard C
+#---------------------------------------------------------------------------------
+ifeq ($(strip $(CPPFILES)),)
+	export LD	:=	$(CC)
+else
+	export LD	:=	$(CXX)
+endif
+#---------------------------------------------------------------------------------
+
+export OFILES_BIN	:=	$(addsuffix .o,$(BINFILES))
+export OFILES_SRC	:=	$(CPPFILES:.cpp=.o) $(CFILES:.c=.o) $(SFILES:.s=.o)
+export OFILES	:=	$(OFILES_BIN) $(OFILES_SRC)
+export HFILES_BIN	:=	$(addsuffix .h,$(subst .,_,$(BINFILES)))
+
+export INCLUDE	:=	$(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) \
+			$(foreach dir,$(LIBDIRS),-I$(dir)/include) \
+			-I$(CURDIR)/$(BUILD)
+
+export LIBPATHS	:=	$(foreach dir,$(LIBDIRS),-L$(dir)/lib)
+
+ifeq ($(strip $(ICON)),)
+	icons := $(wildcard *.jpg)
+	ifneq (,$(findstring $(TARGET).jpg,$(icons)))
+		export APP_ICON := $(TOPDIR)/$(TARGET).jpg
+	else
+		ifneq (,$(findstring icon.jpg,$(icons)))
+			export APP_ICON := $(TOPDIR)/icon.jpg
+		endif
+	endif
+else
+	export APP_ICON := $(TOPDIR)/$(ICON)
+endif
+
+ifeq ($(strip $(NO_ICON)),)
+	export NROFLAGS += --icon=$(APP_ICON)
+endif
+
+ifeq ($(strip $(NO_NACP)),)
+	export NROFLAGS += --nacp=$(CURDIR)/$(TARGET).nacp
+endif
+
+.PHONY: $(BUILD) clean all
+
+#---------------------------------------------------------------------------------
+all: $(BUILD)
+
+$(BUILD):
+	@[ -d $@ ] || mkdir -p $@
+	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile
+
+#---------------------------------------------------------------------------------
 clean:
-	rm -f $(OBJS) $(TARGET).elf $(TARGET).nro $(TARGET).nacp $(TARGET)-noicon.nro
+	@echo clean ...
+	@rm -fr $(BUILD) $(TARGET).nro $(TARGET).nacp $(TARGET).elf
 
-.PHONY: all clean
+#---------------------------------------------------------------------------------
+else
+.PHONY:	all
+
+DEPENDS	:=	$(OFILES:.o=.d)
+
+#---------------------------------------------------------------------------------
+# main targets
+#---------------------------------------------------------------------------------
+all	:	$(OUTPUT).nro
+
+$(OUTPUT).nro	:	$(OUTPUT).elf $(OUTPUT).nacp
+
+$(OUTPUT).elf	:	$(OFILES)
+
+$(OFILES_SRC)	: $(HFILES_BIN)
+
+-include $(DEPENDS)
+
+#---------------------------------------------------------------------------------------
+endif
+#---------------------------------------------------------------------------------------
