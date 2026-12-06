@@ -1,0 +1,34 @@
+name: Build URL Player NRO
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkita64:latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install FFmpeg and dependencies
+        run: |
+          dkp-pacman -Syu --noconfirm
+          dkp-pacman -S --needed --noconfirm \
+            switch-ffmpeg switch-zlib switch-bzip2 \
+            switch-libass switch-libfribidi \
+            switch-freetype switch-dav1d || true
+
+      - name: Build
+        run: make -j$(nproc)
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: urlplayer-nro
+          path: |
+            *.nro
+            *.nacp
+            source/main.c
+            Makefile
