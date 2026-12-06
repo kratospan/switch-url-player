@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -21,7 +24,22 @@ jobs:
             switch-freetype switch-dav1d || true
 
       - name: Build
-        run: make -j$(nproc)
+        id: build
+        continue-on-error: true
+        run: make -j$(nproc) 2>&1 | tee build.log
+
+      - name: Publish build log to branch (for debugging)
+        if: always()
+        run: |
+          git config user.name CI
+          git config user.email ci@example.com
+          git add -f build.log
+          git commit -m "build log run ${{ github.run_id }}" || echo "no changes"
+          git push -f origin HEAD:ci-logs
+
+      - name: Fail if build failed
+        if: steps.build.outcome == 'failure'
+        run: exit 1
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
