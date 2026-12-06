@@ -33,11 +33,11 @@ CXXFLAGS	:= $(CFLAGS) -fno-rtti -fno-exceptions
 ASFLAGS	:=	-g $(ARCH)
 LDFLAGS	=	-specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
 
-# ffmpeg 静态库顺序：依赖者在前；最后接 -lnx
+# ffmpeg 静态库顺序：依赖者在前；最后接 -lnx；-lm 必须在所有数学库之后
 LIBS	:=	-lavformat -lavcodec -lswscale -lswresample -lavutil \
 		-lz -lbz2 -lmbedtls -lmbedcrypto -lmbedx509 \
 		-lass -lfreetype -lfribidi -ldav1d \
-		-lnx
+		-lnx -lm
 
 #---------------------------------------------------------------------------------
 # list of directories containing libraries, this must be the top level containing
