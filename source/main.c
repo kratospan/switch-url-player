@@ -230,8 +230,8 @@ static bool play_video(const char *url) {
     ok = true;
 
     while (appletMainLoop()) {
-        hidScanInput();
-        u64 kDown = hidKeysDown(CONTROLLER_P1_AUTO);
+        padUpdate(&g_pad);
+        u64 kDown = padGetButtonsDown(&g_pad);
         if (kDown & KEY_PLUS) break;              /* 停止 */
         if (kDown & KEY_A) paused = !paused;
         if (paused) {
@@ -302,13 +302,16 @@ static bool play_video(const char *url) {
 }
 
 /* ---------------- 菜单 ---------------- */
+static PadState g_pad;
+
 int main(int argc, char **argv) {
     consoleInit(NULL);
+    padInitializeDefault(&g_pad);
     load_config();
 
     while (appletMainLoop()) {
-        hidScanInput();
-        u64 kDown = hidKeysDown(CONTROLLER_P1_AUTO);
+        padUpdate(&g_pad);
+        u64 kDown = padGetButtonsDown(&g_pad);
 
         consoleClear();
         printf("===== Switch URL Player =====\n\n");
