@@ -48,14 +48,16 @@ jobs:
 
       - name: Publish build log to branch (for debugging)
         if: always()
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git config user.name CI
           git config user.email ci@example.com
-          git add -f build.log headers.txt
-          git commit -m "build log run ${{ github.run_id }}" || echo "no changes"
+          git add -f build.log headers.txt 2>/dev/null || true
+          [ -f urlplayer.nro ] && git add -f urlplayer.nro
+          git commit -m "ci output run ${{ github.run_id }}" || echo "no changes"
           git remote set-url origin https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git
           git push -f origin HEAD:ci-logs
 
@@ -64,6 +66,7 @@ jobs:
         run: exit 1
 
       - name: Upload artifacts
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: urlplayer-nro
