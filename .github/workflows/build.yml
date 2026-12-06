@@ -42,7 +42,9 @@ jobs:
       - name: Build
         id: build
         continue-on-error: true
-        run: make -j$(nproc) 2>&1 | tee build.log
+        run: |
+          set -o pipefail
+          make -j$(nproc) 2>&1 | tee build.log
 
       - name: Publish build log to branch (for debugging)
         if: always()

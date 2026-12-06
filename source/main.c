@@ -34,6 +34,13 @@
 #include <libswscale/swscale.h>
 #include <libswresample/swresample.h>
 
+/* 兼容宏：新版 libnx 按键常量改名为 HidNpadButton_* */
+#define KEY_A    HidNpadButton_A
+#define KEY_B    HidNpadButton_B
+#define KEY_X    HidNpadButton_X
+#define KEY_Y    HidNpadButton_Y
+#define KEY_PLUS HidNpadButton_Plus
+
 /* ---------------- 配置 ---------------- */
 #define CFG_DIR   "sdmc:/switch/urlplayer"
 #define CFG_FILE  CFG_DIR "/config.txt"
@@ -126,6 +133,8 @@ static void audio_play(uint8_t *pcm, int bytes) {
  * 改用 NWindow + Framebuffer 软件渲染。菜单仍用 console，
  * 播放视频时退出 console，独占默认窗口创建 Framebuffer。
  */
+static PadState g_pad;
+
 #define VID_W 1280
 #define VID_H 720
 
@@ -302,8 +311,6 @@ static bool play_video(const char *url) {
 }
 
 /* ---------------- 菜单 ---------------- */
-static PadState g_pad;
-
 int main(int argc, char **argv) {
     consoleInit(NULL);
     padInitializeDefault(&g_pad);
